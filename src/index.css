@@ -1,0 +1,155 @@
+@import "tailwindcss";
+
+/* ScribeSync Design System: Synapse Landing + Operate Dashboard */
+@layer base {
+  :root {
+    --surface-canvas: #f8fafc;
+    --surface-card: #ffffff;
+    --ink-primary: #0f172a;
+    --accent-cobalt: #1e3a8a;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    caret-color: #8b5cf6;
+  }
+
+  ::selection {
+    background-color: rgba(139, 92, 246, 0.35);
+    color: #ffffff;
+  }
+
+  :focus-visible {
+    outline: 3px solid #22d3ee;
+    outline-offset: 2px;
+  }
+
+  a {
+    text-underline-offset: 3px;
+  }
+
+  button,
+  [role="button"],
+  a,
+  input,
+  select,
+  textarea {
+    min-height: 44px;
+  }
+
+  html,
+  body {
+    overflow-x: hidden;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .font-serif-display {
+    font-family: 'Instrument Serif', Georgia, serif;
+  }
+
+  /* Synapse Keyframes */
+  @keyframes synapse-shimmer {
+    0% {
+      background-position: 200% center;
+    }
+    100% {
+      background-position: -200% center;
+    }
+  }
+
+  @keyframes synapse-float {
+    0%,
+    100% {
+      transform: translateY(0px) scale(1);
+    }
+    50% {
+      transform: translateY(-20px) scale(1.05);
+    }
+  }
+
+  @keyframes synapse-ticker {
+    0% {
+      transform: translateX(0%);
+    }
+    100% {
+      transform: translateX(-50%);
+    }
+  }
+
+  @keyframes synapse-spin-border {
+    0% {
+      transform: translate(-50%, -50%) rotate(0deg);
+    }
+    100% {
+      transform: translate(-50%, -50%) rotate(360deg);
+    }
+  }
+
+  @keyframes synapse-fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(20px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .synapse-shimmer {
+    background: linear-gradient(90deg, #a78bfa 0%, #ffffff 40%, #ffffff 60%, #22d3ee 100%);
+    background-size: 200% auto;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: synapse-shimmer 6s linear infinite;
+  }
+
+  .synapse-orb-violet {
+    animation: synapse-float 10s cubic-bezier(0.23, 1, 0.32, 1) infinite;
+  }
+
+  .synapse-orb-cyan {
+    animation: synapse-float 14s cubic-bezier(0.23, 1, 0.32, 1) infinite reverse;
+  }
+
+  .synapse-ticker-track {
+    display: flex;
+    width: max-content;
+    animation: synapse-ticker 40s linear infinite;
+  }
+
+  .synapse-shiny-btn {
+    position: relative;
+    display: inline-flex;
+    padding: 1px;
+    border-radius: 9999px;
+    overflow: hidden;
+  }
+
+  .synapse-shiny-btn::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 200%;
+    height: 200%;
+    background: conic-gradient(from 0deg, transparent 0%, #8b5cf6 40%, #06b6d4 50%, transparent 60%);
+    animation: synapse-spin-border 4s linear infinite;
+  }
+
+  .synapse-fade-up {
+    animation: synapse-fade-up 0.65s cubic-bezier(0.23, 1, 0.32, 1) both;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
