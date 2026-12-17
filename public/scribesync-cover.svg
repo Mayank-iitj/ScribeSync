@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="title description">
+  <title id="title">ScribeSync — exam-day support, in sync</title>
+  <desc id="description">A minimal red, black, and white cover illustration of a verified scribe match and backup for exam day.</desc>
+  <rect width="1600" height="900" fill="#fff"/>
+
+  <g font-family="Arial, Helvetica, sans-serif">
+    <rect x="120" y="132" width="46" height="7" fill="#d62828"/>
+    <text x="184" y="142" fill="#111" font-size="19" font-weight="700" letter-spacing="3">EXAM-DAY SUPPORT</text>
+
+    <text x="112" y="365" fill="#111" font-size="144" font-weight="700" letter-spacing="-8">Scribe</text>
+    <text x="112" y="505" fill="#d62828" font-size="144" font-weight="700" letter-spacing="-8">Sync</text>
+
+    <rect x="120" y="579" width="72" height="5" fill="#111"/>
+    <text x="120" y="645" fill="#111" font-size="30" font-weight="600">The right scribe.</text>
+    <text x="120" y="690" fill="#111" font-size="30" font-weight="600">A backup when it matters.</text>
+    <text x="120" y="790" fill="#111" font-size="17" font-weight="700" letter-spacing="2">ACCESSIBLE EXAM SUPPORT, MADE RELIABLE</text>
+
+    <circle cx="1200" cy="450" r="270" fill="#d62828"/>
+
+    <g transform="rotate(-4 1190 437)">
+      <rect x="1015" y="191" width="350" height="492" fill="#fff" stroke="#111" stroke-width="6"/>
+      <path d="M1280 191v82h85" fill="none" stroke="#111" stroke-width="6"/>
+      <text x="1060" y="313" fill="#111" font-size="16" font-weight="700" letter-spacing="2">SCRIBE MATCH</text>
+      <path d="M1060 338h233" stroke="#111" stroke-width="3"/>
+      <text x="1060" y="390" fill="#111" font-size="27" font-weight="700">Exam day</text>
+      <path d="M1061 434l11 11 22-25" fill="none" stroke="#d62828" stroke-width="7" stroke-linecap="square" stroke-linejoin="miter"/>
+      <path d="M1115 437h175" stroke="#111" stroke-width="4"/>
+      <path d="M1061 485l11 11 22-25" fill="none" stroke="#d62828" stroke-width="7" stroke-linecap="square" stroke-linejoin="miter"/>
+      <path d="M1115 488h148" stroke="#111" stroke-width="4"/>
+      <path d="M1061 539l11 11 22-25" fill="none" stroke="#d62828" stroke-width="7" stroke-linecap="square" stroke-linejoin="miter"/>
+      <path d="M1115 542h165" stroke="#111" stroke-width="4"/>
+      <rect x="1060" y="593" width="100" height="34" fill="#111"/>
+      <text x="1080" y="616" fill="#fff" font-size="13" font-weight="700" letter-spacing="1">CONFIRMED</text>
+    </g>
+
+    <circle cx="1400" cy="350" r="48" fill="#111"/>
+    <path d="M1378 350l15 15 29-34" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="square" stroke-linejoin="miter"/>
+
+    <path d="M1301 673c44 0 70-18 83-47" fill="none" stroke="#111" stroke-width="4"/>
+    <circle cx="1301" cy="673" r="7" fill="#d62828"/>
+    <text x="1390" y="657" fill="#111" font-size="15" font-weight="700" letter-spacing="2">BACKUP</text>
+    <text x="1390" y="681" fill="#111" font-size="14" letter-spacing="1">READY</text>
+  </g>
+</svg>

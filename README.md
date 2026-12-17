@@ -1,5 +1,7 @@
 # ScribeSync
 
+![ScribeSync cover — exam-day support, in sync](public/scribesync-cover.svg)
+
 **Accessible Exam Scribe Matching & BackupChain** — Built for the **AWS "Amplify Your Ideas" Hackathon** (`#social-good`).
 
 ## Problem
@@ -56,4 +58,3 @@ Designed to run within the **AWS Amplify Gen 3 Basic (Free) tier** (static Vite 
 
 ## License
 MIT License — see [LICENSE](LICENSE).
-# ScribeSync
