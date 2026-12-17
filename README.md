@@ -1,5 +1,7 @@
 # ScribeSync
 
+![ScribeSync cover — exam-day support, in sync](public/scribesync-cover.svg)
+
 **Accessible Exam Scribe Matching & BackupChain** — Built for the **AWS "Amplify Your Ideas" Hackathon** (`#social-good`).
 
 ## Problem
