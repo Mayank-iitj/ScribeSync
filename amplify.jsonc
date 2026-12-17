@@ -1,15 +1,22 @@
 {
   "name": "scribesync",
   "deploy": {
-    "install": "npm ci",
+    "install": "if [ -f package-lock.json ]; then npm ci; else npm install; fi",
     "build": "npm run build",
     "output_directory": "dist"
   },
+  "spa_fallback": "/index.html",
   "backend": {
     "auth": {
       "appName": "ScribeSync",
       "emailAndPassword": {
-        "enabled": true
+        "enabled": true,
+        "requireEmailVerification": true
+      },
+      "plugins": {
+        "emailOtp": {
+          "enabled": true
+        }
       }
     }
   }

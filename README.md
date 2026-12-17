@@ -43,7 +43,8 @@ aws amplifygen3 deploy
 - **Preview URL (AWS Amplify Gen 3, `ap-southeast-2`)**: https://preview-rzrc--scribesync.amplify.app
 
 ## Tests
-- `npm test` runs **16 tests across 6 files**:
+- `npm test` runs **21 tests across 7 files**:
+  - Academic email validation (`src/lib/__tests__/academicEmail.test.ts`)
   - Matching rules (`src/lib/__tests__/matching.test.ts`)
   - BackupChain & simultaneous acceptance (`src/lib/__tests__/backupChain.test.ts`)
   - Cross-user RLS data isolation (`src/lib/__tests__/rlsFilter.test.ts`)
@@ -56,4 +57,3 @@ Designed to run within the **AWS Amplify Gen 3 Basic (Free) tier** (static Vite 
 
 ## License
 MIT License — see [LICENSE](LICENSE).
-# ScribeSync

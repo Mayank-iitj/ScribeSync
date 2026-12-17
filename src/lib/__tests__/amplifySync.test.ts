@@ -59,7 +59,28 @@ describe('Amplify Gen 3 Sync Adapter', () => {
     expect(res).toEqual({ accepted: true, message: 'Accepted' })
   })
 
-  it('fetches snapshot from Data API tables', async () => {
+  it('skips private tables when signed out (prevents 401 polling)', async () => {
+    const simpleChain = {
+      select: vi.fn().mockResolvedValue({ data: [], error: null }),
+    }
+    const mockClient: SyncClient = {
+      from: vi.fn(() => simpleChain),
+      rpc: vi.fn(),
+      auth: {
+        getSession: vi.fn().mockResolvedValue({ data: { session: null } }),
+        signUp: { email: vi.fn() },
+        signIn: { email: vi.fn() },
+        signOut: vi.fn(),
+      },
+    }
+
+    const snap = await fetchAppSnapshot(mockClient)
+    expect(mockClient.from).toHaveBeenCalledTimes(1)
+    expect(mockClient.from).toHaveBeenCalledWith('exam_rules')
+    expect(snap).toEqual({ examRules: [] })
+  })
+
+  it('fetches snapshot from Data API tables when authenticated', async () => {
     const chain = {
       select: vi.fn().mockReturnThis(),
       order: vi.fn().mockResolvedValue({ data: [], error: null }),
@@ -71,7 +92,7 @@ describe('Amplify Gen 3 Sync Adapter', () => {
       from: vi.fn((table: string) => (table === 'scribe_requests' ? chain : simpleChain)),
       rpc: vi.fn(),
       auth: {
-        getSession: vi.fn(),
+        getSession: vi.fn().mockResolvedValue({ data: { session: { user: { id: 'u1' } } } }),
         signUp: { email: vi.fn() },
         signIn: { email: vi.fn() },
         signOut: vi.fn(),

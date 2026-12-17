@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import axe from 'axe-core'
 import { beforeEach, describe, expect, it } from 'vitest'
 import App from '../App'
@@ -13,6 +13,12 @@ async function expectNoA11yViolations(container: HTMLElement) {
   expect(results.violations).toEqual([])
 }
 
+async function clickAndFlush(element: HTMLElement) {
+  await act(async () => {
+    fireEvent.click(element)
+  })
+}
+
 describe('WCAG 2.2 AA automated accessibility audit (axe-core)', () => {
   beforeEach(() => {
     window.location.hash = ''
@@ -25,27 +31,27 @@ describe('WCAG 2.2 AA automated accessibility audit (axe-core)', () => {
     await expectNoA11yViolations(container)
 
     // 2. Demo Student view
-    fireEvent.click(screen.getAllByRole('button', { name: /try the demo/i })[0])
+    await clickAndFlush(screen.getAllByRole('button', { name: /try the demo/i })[0])
     await expectNoA11yViolations(container)
 
     // 3. Demo Volunteer view
-    fireEvent.click(screen.getByRole('button', { name: /^volunteer$/i }))
+    await clickAndFlush(screen.getByRole('button', { name: /^volunteer$/i }))
     await expectNoA11yViolations(container)
 
     // 4. Demo Coordinator view
-    fireEvent.click(screen.getByRole('button', { name: /^coordinator$/i }))
+    await clickAndFlush(screen.getByRole('button', { name: /^coordinator$/i }))
     await expectNoA11yViolations(container)
 
     // 5. Impact view
-    fireEvent.click(screen.getByRole('button', { name: /^impact$/i }))
+    await clickAndFlush(screen.getByRole('button', { name: /^impact$/i }))
     await expectNoA11yViolations(container)
 
     // 6. Exam Rules view
-    fireEvent.click(screen.getByRole('button', { name: /^exam rules$/i }))
+    await clickAndFlush(screen.getByRole('button', { name: /^exam rules$/i }))
     await expectNoA11yViolations(container)
 
     // 7. Privacy view
-    fireEvent.click(screen.getByRole('button', { name: /^privacy$/i }))
+    await clickAndFlush(screen.getByRole('button', { name: /^privacy$/i }))
     await expectNoA11yViolations(container)
   }, 20_000)
 })

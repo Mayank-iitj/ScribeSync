@@ -171,14 +171,43 @@ export interface SyncClient {
   rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: any; error: any }>
   auth: {
     getSession: () => PromiseLike<{ data: { session: { user: { id: string } } | null }; error?: any }>
-    signUp: { email: (args: { email: string; password: string; name: string }) => PromiseLike<{ data: any; error: any }> }
-    signIn: { email: (args: { email: string; password: string }) => PromiseLike<{ data: any; error: any }> }
+    signUp: {
+      email: (args: {
+        email: string
+        password: string
+        name: string
+        callbackURL?: string
+      }) => PromiseLike<{ data: { user?: { id: string } | null; session?: { user: { id: string } } | null } | null; error: any }>
+    }
+    signIn: {
+      email: (args: { email: string; password: string }) => PromiseLike<{ data: any; error: any }>
+      emailOtp?: (args: { email: string; otp: string }) => PromiseLike<{ data: any; error: any }>
+    }
+    emailOtp?: {
+      sendVerificationOtp: (args: { email: string }) => PromiseLike<{ data: any; error: any }>
+    }
+    resendVerificationEmail?: (args: { email: string; callbackURL?: string }) => PromiseLike<{ error: any }>
     signOut: () => PromiseLike<{ error: any }>
   }
 }
 
+export async function fetchPublicExamRules(
+  client: SyncClient | null = getAmplifyBackend()
+): Promise<ExamRule[] | null> {
+  if (!client) return null
+  const res = await client.from('exam_rules').select('*')
+  if (res.error) return null
+  return (res.data ?? []).map(mapExamRuleRow)
+}
+
 export async function fetchAppSnapshot(client: SyncClient | null = getAmplifyBackend()): Promise<Partial<AppState> | null> {
   if (!client) return null
+
+  const sessionRes = await client.auth.getSession()
+  if (!sessionRes.data.session) {
+    const rules = await fetchPublicExamRules(client)
+    return rules ? { examRules: rules } : null
+  }
 
   const [rulesRes, profilesRes, reqsRes, assignRes, reportsRes] = await Promise.all([
     client.from('exam_rules').select('*'),
@@ -236,6 +265,53 @@ export async function cancelAndPromoteRemote(
   return { error: error ? error.message || 'Backup promotion failed' : null }
 }
 
+export async function ensureProfileRemote(
+  params: {
+    userId: string
+    email?: string
+    displayName?: string
+    role?: UserRole
+    city?: string
+  },
+  client: SyncClient | null = getAmplifyBackend()
+): Promise<Profile | null> {
+  if (!client) return null
+  const existing = await client
+    .from('profiles')
+    .select('*')
+    .eq('user_id', params.userId)
+    .maybeSingle()
+
+  if (existing.data) {
+    return mapProfileRow(existing.data as DbProfileRow)
+  }
+
+  const role: UserRole = params.role ?? 'student'
+  const displayName =
+    params.displayName?.trim() || params.email?.split('@')[0] || 'Academic User'
+
+  const { data, error } = await client
+    .from('profiles')
+    .insert({
+      user_id: params.userId,
+      role,
+      display_name: displayName,
+      academic_email: params.email?.trim().toLowerCase() ?? null,
+      city: params.city?.trim() || 'Pune',
+      education_level: role === 'volunteer' ? 'undergraduate' : null,
+      subjects: role === 'volunteer' ? ['English', 'Physics'] : [],
+      languages: ['English'],
+      availability: role === 'volunteer' ? [{ date: '2027-01-14', window: 'full_day' }] : [],
+      is_18_plus: true,
+      verified_at: role === 'volunteer' ? null : new Date().toISOString(),
+    })
+    .select('*')
+    .single()
+
+  if (error || !data) return null
+  return mapProfileRow(data as DbProfileRow)
+}
+
 export async function signUpRemote(
   params: {
     email: string
@@ -245,27 +321,28 @@ export async function signUpRemote(
     city: string
   },
   client: SyncClient | null = getAmplifyBackend()
-): Promise<{ userId: string | null; error: string | null }> {
+): Promise<{ userId: string | null; verificationRequired?: boolean; error: string | null }> {
   if (!client) return { userId: null, error: null }
+  const callbackURL = typeof window !== 'undefined' ? window.location.origin : undefined
   const signUpRes = await client.auth.signUp.email({
     email: params.email,
     password: params.password,
     name: params.displayName,
+    callbackURL,
   })
   if (signUpRes.error) {
     return { userId: null, error: signUpRes.error.message || 'Sign up failed' }
   }
-  const signInRes = await client.auth.signIn.email({
-    email: params.email,
-    password: params.password,
-  })
-  if (signInRes.error) {
-    return { userId: null, error: signInRes.error.message || 'Sign in after sign up failed' }
+
+  // With requireEmailVerification: true, session is null until the user clicks the email link
+  if (!signUpRes.data?.session) {
+    return { userId: null, verificationRequired: true, error: null }
   }
+
   const sessionRes = await client.auth.getSession()
   const uid = sessionRes.data.session?.user?.id ?? null
   if (!uid) {
-    return { userId: null, error: 'Could not establish authenticated session' }
+    return { userId: null, verificationRequired: true, error: null }
   }
 
   const { error: profileError } = await client.from('profiles').insert({
@@ -291,14 +368,58 @@ export async function signInRemote(
   email: string,
   password: string,
   client: SyncClient | null = getAmplifyBackend()
-): Promise<{ userId: string | null; error: string | null }> {
+): Promise<{ userId: string | null; needsVerification?: boolean; error: string | null }> {
   if (!client) return { userId: null, error: null }
   const res = await client.auth.signIn.email({ email, password })
   if (res.error) {
-    return { userId: null, error: res.error.message || 'Invalid email or password' }
+    const needsVerification = res.error.code === 'EMAIL_NOT_VERIFIED'
+    return {
+      userId: null,
+      needsVerification,
+      error: res.error.message || 'Invalid email or password',
+    }
   }
   const sessionRes = await client.auth.getSession()
   return { userId: sessionRes.data.session?.user?.id ?? null, error: null }
+}
+
+export async function sendEmailOtpRemote(
+  email: string,
+  client: SyncClient | null = getAmplifyBackend()
+): Promise<{ error: string | null }> {
+  if (!client?.auth.emailOtp) {
+    return { error: null }
+  }
+  const res = await client.auth.emailOtp.sendVerificationOtp({ email })
+  return { error: res.error ? res.error.message || 'Failed to send OTP' : null }
+}
+
+export async function verifyEmailOtpRemote(
+  email: string,
+  otp: string,
+  client: SyncClient | null = getAmplifyBackend()
+): Promise<{ userId: string | null; error: string | null }> {
+  if (!client?.auth.signIn.emailOtp) {
+    return { userId: null, error: null }
+  }
+  const res = await client.auth.signIn.emailOtp({ email, otp })
+  if (res.error) {
+    return { userId: null, error: res.error.message || 'Invalid or expired OTP' }
+  }
+  const sessionRes = await client.auth.getSession()
+  return { userId: sessionRes.data.session?.user?.id ?? null, error: null }
+}
+
+export async function resendVerificationEmailRemote(
+  email: string,
+  client: SyncClient | null = getAmplifyBackend()
+): Promise<{ error: string | null }> {
+  if (!client?.auth.resendVerificationEmail) {
+    return { error: null }
+  }
+  const callbackURL = typeof window !== 'undefined' ? window.location.origin : undefined
+  const res = await client.auth.resendVerificationEmail({ email, callbackURL })
+  return { error: res.error ? res.error.message || 'Failed to resend verification email' : null }
 }
 
 export async function createRequestAndChainRemote(

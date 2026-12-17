@@ -15,10 +15,15 @@ import {
   acceptAssignmentRemote,
   cancelAndPromoteRemote,
   createRequestAndChainRemote,
+  ensureProfileRemote,
   fetchAppSnapshot,
+  fetchPublicExamRules,
+  resendVerificationEmailRemote,
+  sendEmailOtpRemote,
   signInRemote,
   signUpRemote,
   useVisibilityPolling,
+  verifyEmailOtpRemote,
 } from './lib/amplifySync'
 import {
   acceptAssignmentAtomic,
@@ -56,6 +61,34 @@ function setHashRoute(path: string) {
   }
 }
 
+const PENDING_PROFILE_KEY = 'scribesync_pending_profile'
+
+interface PendingProfile {
+  displayName?: string
+  role?: UserRole
+  city?: string
+  email?: string
+}
+
+function readPendingProfile(): PendingProfile {
+  if (typeof localStorage === 'undefined') return {}
+  try {
+    const raw = localStorage.getItem(PENDING_PROFILE_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw) as PendingProfile | null
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    localStorage.removeItem(PENDING_PROFILE_KEY)
+    return {}
+  }
+}
+
+function clearPendingProfile() {
+  if (typeof localStorage !== 'undefined') {
+    localStorage.removeItem(PENDING_PROFILE_KEY)
+  }
+}
+
 export function App() {
   const initialRoute = useMemo(() => parseHashRoute(), [])
   const [isDemoMode, setIsDemoMode] = useState(initialRoute.demo)
@@ -76,10 +109,13 @@ export function App() {
   const [currentUserId, setCurrentUserId] = useState<string | null>(null)
 
   // Sign-up / Sign-in form state
-  const [authMode, setAuthMode] = useState<'signup' | 'signin'>('signup')
+  const [authMode, setAuthMode] = useState<'signup' | 'signin' | 'otp'>('signup')
   const [authRole, setAuthRole] = useState<UserRole>('student')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [otpCode, setOtpCode] = useState('')
+  const [otpSent, setOtpSent] = useState(false)
+  const [verificationPending, setVerificationPending] = useState(false)
   const [displayName, setDisplayName] = useState('')
   const [city, setCity] = useState('Pune')
   const [is18Plus, setIs18Plus] = useState(false)
@@ -98,7 +134,7 @@ export function App() {
   const backendReady = isAmplifyBackendConfigured()
 
   const syncLiveBackend = useCallback(async () => {
-    if (!backendReady || isDemoMode) return
+    if (!backendReady || isDemoMode || !currentUserId) return
     setIsSyncing(true)
     try {
       const snap = await fetchAppSnapshot()
@@ -117,22 +153,78 @@ export function App() {
     } finally {
       setIsSyncing(false)
     }
-  }, [backendReady, isDemoMode])
+  }, [backendReady, isDemoMode, currentUserId])
 
-  useVisibilityPolling(backendReady && !isDemoMode && isOnline, 5000, syncLiveBackend)
+  // Poll private tables ONLY when authenticated (prevents 401 Unauthorized for anon visitors)
+  useVisibilityPolling(
+    backendReady && !isDemoMode && isOnline && Boolean(currentUserId),
+    5000,
+    syncLiveBackend
+  )
 
-  // Restore Amplify Gen 3 session on mount when deployed
+    // On mount: load public exam_rules (anon-safe) and restore session if signed in
   useEffect(() => {
     const client = getAmplifyBackend()
     if (!client) return
-    void client.auth.getSession().then(({ data }) => {
-      const uid = data.session?.user?.id
-      if (uid) {
-        setCurrentUserId(uid)
-        void syncLiveBackend()
-      }
-    })
-  }, [syncLiveBackend])
+    let cancelled = false
+
+    void fetchPublicExamRules(client)
+      .then((rules) => {
+        if (!cancelled && rules?.length) {
+          setLiveState((prev) => ({ ...prev, examRules: rules }))
+        }
+      })
+      .catch(() => {
+        // Non-fatal: fallback to bundled exam rules
+      })
+
+    void client.auth
+      .getSession()
+      .then(async ({ data }) => {
+        const uid = data.session?.user?.id
+        if (!uid || cancelled) return
+        const pending = readPendingProfile()
+        await ensureProfileRemote({ userId: uid, ...pending }, client)
+        clearPendingProfile()
+        if (!cancelled) {
+          setCurrentUserId(uid)
+        }
+      })
+      .catch(() => {
+        // Non-fatal: user remains signed out
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!currentUserId || !backendReady || isDemoMode) return
+    let cancelled = false
+    void fetchAppSnapshot()
+      .then((snap) => {
+        if (cancelled || !snap) return
+        setLiveState((prev) => ({
+          profiles: snap.profiles?.length ? snap.profiles : prev.profiles,
+          examRules: snap.examRules?.length ? snap.examRules : prev.examRules,
+          requests: snap.requests ?? prev.requests,
+          assignments: snap.assignments ?? prev.assignments,
+          reports: snap.reports ?? prev.reports,
+        }))
+        setLastSyncedAt(
+          new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+        )
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setErrorBanner(err instanceof Error ? err.message : 'Unable to sync with backend.')
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [currentUserId, backendReady, isDemoMode])
 
   useEffect(() => {
     const handleHashChange = () => {
@@ -187,6 +279,51 @@ export function App() {
     setAnnouncement(msg)
   }
 
+  async function handleSendOtp() {
+    const emailError = getAcademicEmailError(email)
+    if (emailError) {
+      setErrorBanner(emailError)
+      announce(emailError)
+      return
+    }
+    setErrorBanner(null)
+    if (backendReady) {
+      try {
+        const res = await sendEmailOtpRemote(email.trim().toLowerCase())
+        if (res.error) {
+          setErrorBanner(res.error)
+          return
+        }
+      } catch (err) {
+        setErrorBanner(err instanceof Error ? err.message : 'Failed to send OTP.')
+        return
+      }
+    }
+    setOtpSent(true)
+    announce('One-time password sent to your academic email.')
+  }
+
+  async function handleResendVerification() {
+    const emailError = getAcademicEmailError(email)
+    if (emailError) {
+      setErrorBanner(emailError)
+      return
+    }
+    if (backendReady) {
+      try {
+        const res = await resendVerificationEmailRemote(email.trim().toLowerCase())
+        if (res.error) {
+          setErrorBanner(res.error)
+          return
+        }
+      } catch (err) {
+        setErrorBanner(err instanceof Error ? err.message : 'Failed to resend verification email.')
+        return
+      }
+    }
+    announce('Verification link re-sent to your official academic email.')
+  }
+
   async function handleSignUp(e: FormEvent) {
     e.preventDefault()
     const emailError = getAcademicEmailError(email)
@@ -195,20 +332,81 @@ export function App() {
       announce(emailError)
       return
     }
-    if (authMode === 'signin') {
+    if (authMode === 'otp') {
+      if (!otpCode.trim()) {
+        setErrorBanner('Please enter the 6-digit OTP sent to your academic email.')
+        return
+      }
       if (backendReady) {
         setIsLoading(true)
-        const res = await signInRemote(email.trim(), password)
-        setIsLoading(false)
-        if (res.error || !res.userId) {
-          setErrorBanner(res.error || 'Sign in failed.')
+        try {
+          const res = await verifyEmailOtpRemote(email.trim().toLowerCase(), otpCode.trim())
+          if (res.error || !res.userId) {
+            setErrorBanner(res.error || 'OTP verification failed.')
+            return
+          }
+          await ensureProfileRemote({
+            userId: res.userId,
+            email: email.trim().toLowerCase(),
+            displayName: displayName.trim() || undefined,
+            role: authRole,
+            city: city.trim() || 'Pune',
+          })
+          setErrorBanner(null)
+          setCurrentUserId(res.userId)
+          setHashRoute('/app')
+          announce('Signed in via Email OTP.')
+        } catch (err) {
+          setErrorBanner(err instanceof Error ? err.message : 'OTP verification failed.')
+        } finally {
+          setIsLoading(false)
+        }
+        return
+      }
+      const existing = liveState.profiles.find(
+        (p) => p.contactChannel?.toLowerCase() === email.trim().toLowerCase()
+      )
+      if (existing) {
+        setErrorBanner(null)
+        setCurrentUserId(existing.id)
+        setHashRoute('/app')
+        announce(`Signed in via OTP as ${existing.displayName}.`)
+        return
+      }
+      setErrorBanner('Account not found locally. Please sign up first.')
+      return
+    }
+    if (authMode === 'signin') {
+      if (backendReady) {
+        if (password.length < 8) {
+          setErrorBanner('Password must be at least 8 characters.')
           return
         }
-        setErrorBanner(null)
-        setCurrentUserId(res.userId)
-        setHashRoute('/app')
-        void syncLiveBackend()
-        announce('Signed in to ScribeSync.')
+        setIsLoading(true)
+        try {
+          const res = await signInRemote(email.trim().toLowerCase(), password)
+          if (res.error || !res.userId) {
+            if (res.needsVerification) setVerificationPending(true)
+            setErrorBanner(res.error || 'Sign in failed.')
+            return
+          }
+          const pending = readPendingProfile()
+          await ensureProfileRemote({
+            userId: res.userId,
+            email: email.trim().toLowerCase(),
+            ...pending,
+          })
+          clearPendingProfile()
+          setVerificationPending(false)
+          setErrorBanner(null)
+          setCurrentUserId(res.userId)
+          setHashRoute('/app')
+          announce('Signed in to ScribeSync.')
+        } catch (err) {
+          setErrorBanner(err instanceof Error ? err.message : 'Sign in failed.')
+        } finally {
+          setIsLoading(false)
+        }
         return
       }
       const existing = liveState.profiles.find(
@@ -242,23 +440,42 @@ export function App() {
         setErrorBanner('Please enter a valid email and an 8+ character password.')
         return
       }
-      const res = await signUpRemote({
-        email: email.trim(),
-        password,
-        displayName: displayName.trim(),
-        role: authRole,
-        city: city.trim() || 'Pune',
-      })
-      if (res.error || !res.userId) {
+      try {
+        localStorage.setItem(
+          PENDING_PROFILE_KEY,
+          JSON.stringify({
+            email: email.trim().toLowerCase(),
+            displayName: displayName.trim(),
+            role: authRole,
+            city: city.trim() || 'Pune',
+          })
+        )
+        const res = await signUpRemote({
+          email: email.trim().toLowerCase(),
+          password,
+          displayName: displayName.trim(),
+          role: authRole,
+          city: city.trim() || 'Pune',
+        })
+        if (res.verificationRequired) {
+          setVerificationPending(true)
+          setErrorBanner(null)
+          announce('Verification link sent to your official academic email.')
+          return
+        }
+        if (res.error || !res.userId) {
+          setErrorBanner(res.error || 'Sign up failed.')
+          return
+        }
+        setCurrentUserId(res.userId)
+        setHashRoute('/app')
+        await syncLiveBackend()
+        announce(`Signed up and signed in as ${displayName.trim()}.`)
+      } catch (err) {
+        setErrorBanner(err instanceof Error ? err.message : 'Sign up failed.')
+      } finally {
         setIsLoading(false)
-        setErrorBanner(res.error || 'Sign up failed.')
-        return
       }
-      setCurrentUserId(res.userId)
-      setHashRoute('/app')
-      await syncLiveBackend()
-      setIsLoading(false)
-      announce(`Signed up and signed in as ${displayName.trim()}.`)
       return
     }
 
@@ -530,6 +747,12 @@ export function App() {
           setEmail={setEmail}
           password={password}
           setPassword={setPassword}
+          otpCode={otpCode}
+          setOtpCode={setOtpCode}
+          otpSent={otpSent}
+          verificationPending={verificationPending}
+          onSendOtp={() => void handleSendOtp()}
+          onResendVerification={() => void handleResendVerification()}
           displayName={displayName}
           setDisplayName={setDisplayName}
           city={city}

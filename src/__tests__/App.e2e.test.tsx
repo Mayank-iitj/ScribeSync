@@ -98,4 +98,18 @@ describe('ScribeSync E2E flow', () => {
 
     expect(await screen.findByRole('heading', { name: /new exam scribe request/i })).toBeInTheDocument()
   })
+
+  it('recovers gracefully from malformed pending profile in localStorage and supports Email OTP flow', async () => {
+    localStorage.setItem('scribesync_pending_profile', '{not-valid-json')
+    render(<App />)
+
+    fireEvent.click(screen.getByRole('button', { name: /email otp/i }))
+    fireEvent.change(screen.getByLabelText(/official academic email/i), {
+      target: { value: 'student@iitb.ac.in' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /send otp code/i }))
+
+    expect(await screen.findByLabelText(/6-digit email otp/i)).toBeInTheDocument()
+    localStorage.removeItem('scribesync_pending_profile')
+  })
 })

@@ -7,14 +7,20 @@ interface LandingPageProps {
   onOpenImpact: () => void
   onOpenRules: () => void
   onOpenPrivacy: () => void
-  authMode: 'signup' | 'signin'
-  setAuthMode: (mode: 'signup' | 'signin') => void
+  authMode: 'signup' | 'signin' | 'otp'
+  setAuthMode: (mode: 'signup' | 'signin' | 'otp') => void
   authRole: UserRole
   setAuthRole: (role: UserRole) => void
   email: string
   setEmail: (email: string) => void
   password: string
   setPassword: (password: string) => void
+  otpCode: string
+  setOtpCode: (otp: string) => void
+  otpSent: boolean
+  verificationPending: boolean
+  onSendOtp: () => void
+  onResendVerification: () => void
   displayName: string
   setDisplayName: (name: string) => void
   city: string
@@ -59,6 +65,12 @@ export function LandingPage({
   setEmail,
   password,
   setPassword,
+  otpCode,
+  setOtpCode,
+  otpSent,
+  verificationPending,
+  onSendOtp,
+  onResendVerification,
   displayName,
   setDisplayName,
   city,
@@ -358,7 +370,7 @@ export function LandingPage({
                 <button
                   type="button"
                   onClick={() => setAuthMode('signup')}
-                  className={`rounded-full px-4 py-1.5 text-xs font-semibold ${
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-semibold ${
                     authMode === 'signup' ? 'bg-white text-black' : 'text-neutral-400 hover:text-white'
                   }`}
                 >
@@ -367,18 +379,29 @@ export function LandingPage({
                 <button
                   type="button"
                   onClick={() => setAuthMode('signin')}
-                  className={`rounded-full px-4 py-1.5 text-xs font-semibold ${
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-semibold ${
                     authMode === 'signin' ? 'bg-white text-black' : 'text-neutral-400 hover:text-white'
                   }`}
                 >
                   Sign In
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setAuthMode('otp')}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-semibold ${
+                    authMode === 'otp' ? 'bg-white text-black' : 'text-neutral-400 hover:text-white'
+                  }`}
+                >
+                  Email OTP
+                </button>
               </div>
             </div>
             <p className="mt-2 text-sm text-neutral-400">
               {authMode === 'signup'
-                ? 'Create a role-based profile (18+) or click '
-                : 'Sign in with your display name or click '}
+                ? 'Create a verified academic profile (18+) or click '
+                : authMode === 'otp'
+                  ? 'Sign in passwordlessly with a one-time code sent to your academic email, or click '
+                  : 'Sign in with your verified academic email, or click '}
               <button
                 type="button"
                 onClick={onStartDemo}
@@ -388,6 +411,24 @@ export function LandingPage({
               </button>{' '}
               to explore Student, Volunteer, and Coordinator dashboards immediately.
             </p>
+
+            {verificationPending && (
+              <div
+                role="status"
+                className="mt-4 rounded-xl border border-emerald-500/40 bg-emerald-950/60 p-3.5 text-sm text-emerald-100"
+              >
+                <p className="font-semibold">
+                  Check your official academic inbox to verify your email address before signing in.
+                </p>
+                <button
+                  type="button"
+                  onClick={onResendVerification}
+                  className="mt-2 inline-block text-xs font-bold text-cyan-300 underline"
+                >
+                  Resend verification email
+                </button>
+              </div>
+            )}
 
             {errorBanner && (
               <div
@@ -436,20 +477,49 @@ export function LandingPage({
                 </p>
               </div>
 
-              <div>
-                <label htmlFor="auth-password" className="block text-xs font-semibold uppercase tracking-wider text-neutral-300">
-                  Password
-                </label>
-                <input
-                  id="auth-password"
-                  type="password"
-                  autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="8+ characters"
-                  className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#030303] px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-500"
-                />
-              </div>
+              {authMode !== 'otp' ? (
+                <div>
+                  <label htmlFor="auth-password" className="block text-xs font-semibold uppercase tracking-wider text-neutral-300">
+                    Password
+                  </label>
+                  <input
+                    id="auth-password"
+                    type="password"
+                    autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="8+ characters"
+                    className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#030303] px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-500"
+                  />
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <button
+                    type="button"
+                    onClick={onSendOtp}
+                    className="w-full rounded-full border border-cyan-400/50 bg-cyan-950/40 px-4 py-2.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-900/50"
+                  >
+                    {otpSent ? 'Resend OTP Code' : 'Send OTP Code to Academic Email'}
+                  </button>
+                  {otpSent && (
+                    <div>
+                      <label htmlFor="auth-otp" className="block text-xs font-semibold uppercase tracking-wider text-neutral-300">
+                        6-Digit Email OTP
+                      </label>
+                      <input
+                        id="auth-otp"
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        value={otpCode}
+                        onChange={(e) => setOtpCode(e.target.value)}
+                        placeholder="Enter 6-digit code"
+                        className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#030303] px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-500 tabular-nums"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
 
               {authMode === 'signup' && (
                 <>
