@@ -1,6 +1,7 @@
 import { AlertTriangle, RefreshCw, RotateCcw, Trash2, WifiOff } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { CoordinatorView } from './components/CoordinatorView'
+import { ExamRulesPage } from './components/ExamRulesPage'
 import { ImpactView } from './components/ImpactView'
 import { LandingPage } from './components/LandingPage'
 import { type RequestFormValues } from './components/RequestForm'
@@ -8,8 +9,17 @@ import { SkeletonCard } from './components/SkeletonCard'
 import { StudentView } from './components/StudentView'
 import { VolunteerView } from './components/VolunteerView'
 import { createDemoSeedState, type AppState } from './data/seedDemo'
-import { isAmplifyBackendConfigured } from './lib/amplifyBackend'
-import { fetchAppSnapshot, useVisibilityPolling } from './lib/amplifySync'
+import { getAcademicEmailError } from './lib/academicEmail'
+import { getAmplifyBackend, isAmplifyBackendConfigured } from './lib/amplifyBackend'
+import {
+  acceptAssignmentRemote,
+  cancelAndPromoteRemote,
+  createRequestAndChainRemote,
+  fetchAppSnapshot,
+  signInRemote,
+  signUpRemote,
+  useVisibilityPolling,
+} from './lib/amplifySync'
 import {
   acceptAssignmentAtomic,
   buildBackupChainAssignments,
@@ -22,18 +32,39 @@ import { ActionRateLimiter } from './lib/rateLimit'
 import { getBlockedUserIds, getVisibleRequestsForUser } from './lib/rlsFilter'
 import type { ExamRule, Profile, ScribeRequest, UserRole } from './types/domain'
 
-type ActiveTab = 'workspace' | 'impact' | 'privacy'
+type ActiveTab = 'workspace' | 'impact' | 'rules' | 'privacy'
 
 const rateLimiter = new ActionRateLimiter(8, 60_000)
 
+function parseHashRoute(): { tab: ActiveTab; demo: boolean; role?: UserRole } {
+  if (typeof window === 'undefined') return { tab: 'workspace', demo: false }
+  const h = window.location.hash.replace(/^#/, '')
+  if (h === '/impact') return { tab: 'impact', demo: false }
+  if (h === '/rules') return { tab: 'rules', demo: false }
+  if (h === '/privacy') return { tab: 'privacy', demo: false }
+  if (h === '/demo/volunteer') return { tab: 'workspace', demo: true, role: 'volunteer' }
+  if (h === '/demo/coordinator') return { tab: 'workspace', demo: true, role: 'coordinator' }
+  if (h === '/demo' || h === '/demo/student') {
+    return { tab: 'workspace', demo: true, role: 'student' }
+  }
+  return { tab: 'workspace', demo: false }
+}
+
+function setHashRoute(path: string) {
+  if (typeof window !== 'undefined' && window.location.hash !== `#${path}`) {
+    window.location.hash = path
+  }
+}
+
 export function App() {
-  const [isDemoMode, setIsDemoMode] = useState(false)
+  const initialRoute = useMemo(() => parseHashRoute(), [])
+  const [isDemoMode, setIsDemoMode] = useState(initialRoute.demo)
   const [demoState, setDemoState] = useState<AppState>(() => {
     const seed = createDemoSeedState()
     const swept = sweepExpiredDeadlines(seed.requests, seed.assignments)
     return { ...seed, requests: swept.requests, assignments: swept.assignments }
   })
-  const [demoRole, setDemoRole] = useState<UserRole>('student')
+  const [demoRole, setDemoRole] = useState<UserRole>(initialRoute.role ?? 'student')
 
   const [liveState, setLiveState] = useState<AppState>(() => ({
     profiles: [],
@@ -45,14 +76,17 @@ export function App() {
   const [currentUserId, setCurrentUserId] = useState<string | null>(null)
 
   // Sign-up / Sign-in form state
+  const [authMode, setAuthMode] = useState<'signup' | 'signin'>('signup')
   const [authRole, setAuthRole] = useState<UserRole>('student')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [displayName, setDisplayName] = useState('')
   const [city, setCity] = useState('Pune')
   const [is18Plus, setIs18Plus] = useState(false)
   const [consentChecked, setConsentChecked] = useState(false)
 
   // UI reliability states
-  const [activeTab, setActiveTab] = useState<ActiveTab>('workspace')
+  const [activeTab, setActiveTab] = useState<ActiveTab>(initialRoute.tab)
   const [isOnline, setIsOnline] = useState(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
   )
@@ -86,6 +120,32 @@ export function App() {
   }, [backendReady, isDemoMode])
 
   useVisibilityPolling(backendReady && !isDemoMode && isOnline, 5000, syncLiveBackend)
+
+  // Restore Amplify Gen 3 session on mount when deployed
+  useEffect(() => {
+    const client = getAmplifyBackend()
+    if (!client) return
+    void client.auth.getSession().then(({ data }) => {
+      const uid = data.session?.user?.id
+      if (uid) {
+        setCurrentUserId(uid)
+        void syncLiveBackend()
+      }
+    })
+  }, [syncLiveBackend])
+
+  useEffect(() => {
+    const handleHashChange = () => {
+      const next = parseHashRoute()
+      setActiveTab(next.tab)
+      if (next.demo) {
+        setIsDemoMode(true)
+        if (next.role) setDemoRole(next.role)
+      }
+    }
+    window.addEventListener('hashchange', handleHashChange)
+    return () => window.removeEventListener('hashchange', handleHashChange)
+  }, [])
 
   useEffect(() => {
     const handleOnline = () => {
@@ -127,8 +187,45 @@ export function App() {
     setAnnouncement(msg)
   }
 
-  function handleSignUp(e: FormEvent) {
+  async function handleSignUp(e: FormEvent) {
     e.preventDefault()
+    const emailError = getAcademicEmailError(email)
+    if (emailError) {
+      setErrorBanner(emailError)
+      announce(emailError)
+      return
+    }
+    if (authMode === 'signin') {
+      if (backendReady) {
+        setIsLoading(true)
+        const res = await signInRemote(email.trim(), password)
+        setIsLoading(false)
+        if (res.error || !res.userId) {
+          setErrorBanner(res.error || 'Sign in failed.')
+          return
+        }
+        setErrorBanner(null)
+        setCurrentUserId(res.userId)
+        setHashRoute('/app')
+        void syncLiveBackend()
+        announce('Signed in to ScribeSync.')
+        return
+      }
+      const existing = liveState.profiles.find(
+        (p) =>
+          p.displayName.toLowerCase() === displayName.trim().toLowerCase() ||
+          p.contactChannel?.toLowerCase() === email.trim().toLowerCase()
+      )
+      if (existing) {
+        setErrorBanner(null)
+        setCurrentUserId(existing.id)
+        setHashRoute('/app')
+        announce(`Signed in as ${existing.displayName}.`)
+        return
+      }
+      setErrorBanner('Account not found locally. Please sign up first.')
+      return
+    }
     if (!displayName.trim()) {
       setErrorBanner('Please enter your name.')
       return
@@ -139,6 +236,32 @@ export function App() {
     }
     setErrorBanner(null)
     setIsLoading(true)
+    if (backendReady) {
+      if (!email.trim() || password.length < 8) {
+        setIsLoading(false)
+        setErrorBanner('Please enter a valid email and an 8+ character password.')
+        return
+      }
+      const res = await signUpRemote({
+        email: email.trim(),
+        password,
+        displayName: displayName.trim(),
+        role: authRole,
+        city: city.trim() || 'Pune',
+      })
+      if (res.error || !res.userId) {
+        setIsLoading(false)
+        setErrorBanner(res.error || 'Sign up failed.')
+        return
+      }
+      setCurrentUserId(res.userId)
+      setHashRoute('/app')
+      await syncLiveBackend()
+      setIsLoading(false)
+      announce(`Signed up and signed in as ${displayName.trim()}.`)
+      return
+    }
+
     const newId = `user-${Date.now()}`
     const newProfile: Profile = {
       id: newId,
@@ -146,6 +269,7 @@ export function App() {
       role: authRole,
       displayName: displayName.trim(),
       city: city.trim() || 'Pune',
+      contactChannel: email.trim() || undefined,
       educationLevel: authRole === 'volunteer' ? 'undergraduate' : undefined,
       subjects: authRole === 'volunteer' ? ['English', 'Physics'] : [],
       languages: ['English'],
@@ -159,6 +283,7 @@ export function App() {
     }
     setLiveState((prev) => ({ ...prev, profiles: [...prev.profiles, newProfile] }))
     setCurrentUserId(newId)
+    setHashRoute('/app')
     setIsLoading(false)
     announce(`Signed in as ${newProfile.displayName} (${newProfile.role}).`)
   }
@@ -220,6 +345,13 @@ export function App() {
       assignments: [...prev.assignments, ...chain],
     }))
 
+    if (backendReady && !isDemoMode) {
+      void createRequestAndChainRemote(newReq, chain).then((res) => {
+        if (res.error) setErrorBanner(res.error)
+        else void syncLiveBackend()
+      })
+    }
+
     announce(
       chain.length > 0
         ? `Request submitted. ${chain.length} volunteer(s) queued in BackupChain.`
@@ -229,6 +361,19 @@ export function App() {
 
   function handleAccept(requestId: string, assignmentId: string) {
     if (!activeUser) return
+    if (backendReady && !isDemoMode) {
+      void acceptAssignmentRemote(assignmentId).then((res) => {
+        if (!res.accepted) {
+          setErrorBanner(res.message)
+          announce(res.message)
+        } else {
+          setErrorBanner(null)
+          announce('Slot accepted! Contact details are now visible.')
+          void syncLiveBackend()
+        }
+      })
+      return
+    }
     setState((prev) => {
       const targetReq = prev.requests.find((r) => r.id === requestId)
       if (!targetReq) return prev
@@ -253,6 +398,13 @@ export function App() {
     assignmentId: string,
     reason: 'declined' | 'cancelled'
   ) {
+    if (backendReady && !isDemoMode) {
+      void cancelAndPromoteRemote(requestId, assignmentId, reason).then((res) => {
+        if (res.error) setErrorBanner(res.error)
+        else void syncLiveBackend()
+      })
+      return
+    }
     setState((prev) => {
       const targetReq = prev.requests.find((r) => r.id === requestId)
       if (!targetReq) return prev
@@ -355,12 +507,29 @@ export function App() {
           onStartDemo={() => {
             setIsDemoMode(true)
             setErrorBanner(null)
+            setHashRoute(`/demo/${demoRole}`)
             announce('Entered isolated demo mode.')
           }}
-          onOpenImpact={() => setActiveTab('impact')}
-          onOpenPrivacy={() => setActiveTab('privacy')}
+          onOpenImpact={() => {
+            setActiveTab('impact')
+            setHashRoute('/impact')
+          }}
+          onOpenRules={() => {
+            setActiveTab('rules')
+            setHashRoute('/rules')
+          }}
+          onOpenPrivacy={() => {
+            setActiveTab('privacy')
+            setHashRoute('/privacy')
+          }}
+          authMode={authMode}
+          setAuthMode={setAuthMode}
           authRole={authRole}
           setAuthRole={setAuthRole}
+          email={email}
+          setEmail={setEmail}
+          password={password}
+          setPassword={setPassword}
           displayName={displayName}
           setDisplayName={setDisplayName}
           city={city}
@@ -414,9 +583,11 @@ export function App() {
             <button
               type="button"
               onClick={() => {
-                setIsDemoMode((prev) => !prev)
+                const nextDemo = !isDemoMode
+                setIsDemoMode(nextDemo)
                 setErrorBanner(null)
-                announce(isDemoMode ? 'Exited demo mode.' : 'Entered isolated demo mode.')
+                setHashRoute(nextDemo ? `/demo/${demoRole}` : '/')
+                announce(nextDemo ? 'Entered isolated demo mode.' : 'Exited demo mode.')
               }}
               className={`rounded-lg px-4 py-2 text-sm font-bold ${
                 isDemoMode
@@ -448,19 +619,22 @@ export function App() {
           className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-4 py-2"
         >
           <div className="flex flex-wrap gap-2">
-            {(['workspace', 'impact', 'privacy'] as ActiveTab[]).map((tab) => (
+            {(['workspace', 'impact', 'rules', 'privacy'] as ActiveTab[]).map((tab) => (
               <button
                 key={tab}
                 type="button"
                 aria-current={activeTab === tab ? 'page' : undefined}
-                onClick={() => setActiveTab(tab)}
+                onClick={() => {
+                  setActiveTab(tab)
+                  setHashRoute(tab === 'workspace' ? (isDemoMode ? `/demo/${demoRole}` : '/') : `/${tab}`)
+                }}
                 className={`rounded-lg px-4 py-2 text-sm font-bold capitalize ${
                   activeTab === tab
                     ? 'bg-slate-900 text-white'
                     : 'bg-slate-100 text-slate-900 hover:bg-slate-200'
                 }`}
               >
-                {tab === 'workspace' ? 'Dashboard' : tab}
+                {tab === 'workspace' ? 'Dashboard' : tab === 'rules' ? 'Exam Rules' : tab}
               </button>
             ))}
           </div>
@@ -475,6 +649,7 @@ export function App() {
                   onClick={() => {
                     setDemoRole(role)
                     setActiveTab('workspace')
+                    setHashRoute(`/demo/${role}`)
                     announce(`Switched demo view to ${role}.`)
                   }}
                   className={`rounded-lg px-3 py-1.5 text-sm font-semibold capitalize ${
@@ -528,6 +703,8 @@ export function App() {
         )}
 
         {activeTab === 'impact' && <ImpactView metrics={impactMetrics} />}
+
+        {activeTab === 'rules' && <ExamRulesPage examRules={state.examRules} />}
 
         {activeTab === 'privacy' && (
           <section

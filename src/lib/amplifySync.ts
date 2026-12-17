@@ -221,6 +221,136 @@ export async function acceptAssignmentRemote(
   }
 }
 
+export async function cancelAndPromoteRemote(
+  requestId: string,
+  assignmentId: string,
+  newStatus: 'cancelled' | 'declined' | 'expired' = 'cancelled',
+  client: SyncClient | null = getAmplifyBackend()
+): Promise<{ error: string | null }> {
+  if (!client) return { error: null }
+  const { error } = await client.rpc('cancel_and_promote_backup', {
+    p_request_id: requestId,
+    p_assignment_id: assignmentId,
+    p_new_status: newStatus,
+  })
+  return { error: error ? error.message || 'Backup promotion failed' : null }
+}
+
+export async function signUpRemote(
+  params: {
+    email: string
+    password: string
+    displayName: string
+    role: UserRole
+    city: string
+  },
+  client: SyncClient | null = getAmplifyBackend()
+): Promise<{ userId: string | null; error: string | null }> {
+  if (!client) return { userId: null, error: null }
+  const signUpRes = await client.auth.signUp.email({
+    email: params.email,
+    password: params.password,
+    name: params.displayName,
+  })
+  if (signUpRes.error) {
+    return { userId: null, error: signUpRes.error.message || 'Sign up failed' }
+  }
+  const signInRes = await client.auth.signIn.email({
+    email: params.email,
+    password: params.password,
+  })
+  if (signInRes.error) {
+    return { userId: null, error: signInRes.error.message || 'Sign in after sign up failed' }
+  }
+  const sessionRes = await client.auth.getSession()
+  const uid = sessionRes.data.session?.user?.id ?? null
+  if (!uid) {
+    return { userId: null, error: 'Could not establish authenticated session' }
+  }
+
+  const { error: profileError } = await client.from('profiles').insert({
+    user_id: uid,
+    role: params.role,
+    display_name: params.displayName,
+    academic_email: params.email.trim().toLowerCase(),
+    city: params.city,
+    education_level: params.role === 'volunteer' ? 'undergraduate' : null,
+    subjects: params.role === 'volunteer' ? ['English', 'Physics'] : [],
+    languages: ['English'],
+    availability: params.role === 'volunteer' ? [{ date: '2027-01-14', window: 'full_day' }] : [],
+    is_18_plus: true,
+    verified_at: params.role === 'volunteer' ? null : new Date().toISOString(),
+  })
+  if (profileError) {
+    return { userId: null, error: profileError.message || 'Failed to create profile' }
+  }
+  return { userId: uid, error: null }
+}
+
+export async function signInRemote(
+  email: string,
+  password: string,
+  client: SyncClient | null = getAmplifyBackend()
+): Promise<{ userId: string | null; error: string | null }> {
+  if (!client) return { userId: null, error: null }
+  const res = await client.auth.signIn.email({ email, password })
+  if (res.error) {
+    return { userId: null, error: res.error.message || 'Invalid email or password' }
+  }
+  const sessionRes = await client.auth.getSession()
+  return { userId: sessionRes.data.session?.user?.id ?? null, error: null }
+}
+
+export async function createRequestAndChainRemote(
+  request: ScribeRequest,
+  assignments: MatchAssignment[],
+  client: SyncClient | null = getAmplifyBackend()
+): Promise<{ requestId: string; error: string | null }> {
+  if (!client) return { requestId: request.id, error: null }
+  const { data, error } = await client
+    .from('scribe_requests')
+    .insert({
+      exam_body: request.examBody,
+      exam_name: request.examName,
+      exam_date: request.examDate,
+      start_time: request.startTime,
+      duration_mins: request.durationMins,
+      venue: request.venue,
+      city: request.city,
+      area: request.area ?? '',
+      subject: request.subject,
+      language: request.language,
+      notes: request.notes,
+      institution_confirmed: request.institutionConfirmed,
+      status: request.status,
+      confirmation_deadline: request.confirmationDeadline,
+    })
+    .select('id')
+    .single()
+
+  if (error || !data?.id) {
+    return { requestId: request.id, error: error?.message || 'Failed to save request' }
+  }
+
+  if (assignments.length > 0) {
+    const { error: chainErr } = await client.from('match_assignments').insert(
+      assignments.map((a) => ({
+        request_id: data.id,
+        volunteer_user_id: a.volunteerId,
+        slot_role: a.slotRole,
+        status: a.status,
+        match_reasons: a.matchReasons,
+        match_score: a.matchScore,
+        offered_at: a.offeredAt,
+      }))
+    )
+    if (chainErr) {
+      return { requestId: data.id, error: chainErr.message || 'Failed to save BackupChain' }
+    }
+  }
+  return { requestId: data.id, error: null }
+}
+
 /**
  * Visibility-aware polling hook for real-time updates on Amplify Gen 3.
  * Pauses when the tab is hidden and syncs immediately when returning to focus.

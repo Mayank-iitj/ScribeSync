@@ -5,9 +5,16 @@ import type { UserRole } from '../types/domain'
 interface LandingPageProps {
   onStartDemo: () => void
   onOpenImpact: () => void
+  onOpenRules: () => void
   onOpenPrivacy: () => void
+  authMode: 'signup' | 'signin'
+  setAuthMode: (mode: 'signup' | 'signin') => void
   authRole: UserRole
   setAuthRole: (role: UserRole) => void
+  email: string
+  setEmail: (email: string) => void
+  password: string
+  setPassword: (password: string) => void
   displayName: string
   setDisplayName: (name: string) => void
   city: string
@@ -42,9 +49,16 @@ const { data, error } = await backend.rpc('accept_assignment', {
 export function LandingPage({
   onStartDemo,
   onOpenImpact,
+  onOpenRules,
   onOpenPrivacy,
+  authMode,
+  setAuthMode,
   authRole,
   setAuthRole,
+  email,
+  setEmail,
+  password,
+  setPassword,
   displayName,
   setDisplayName,
   city,
@@ -111,6 +125,13 @@ export function LandingPage({
               className="inline-flex items-center text-xs font-medium uppercase tracking-wider text-neutral-400 transition-colors duration-200 hover:text-white"
             >
               Impact
+            </button>
+            <button
+              type="button"
+              onClick={onOpenRules}
+              className="inline-flex items-center text-xs font-medium uppercase tracking-wider text-neutral-400 transition-colors duration-200 hover:text-white"
+            >
+              Rules
             </button>
           </div>
 
@@ -329,11 +350,35 @@ export function LandingPage({
         {/* Sign Up / Sign In Section */}
         <section id="signin" aria-labelledby="auth-heading" className="mx-auto max-w-xl px-4 pb-28">
           <div className="rounded-3xl border border-white/10 bg-[#0a0a0a]/70 p-8 backdrop-blur-md">
-            <h2 id="auth-heading" className="font-serif-display text-4xl text-white">
-              Join ScribeSync
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 id="auth-heading" className="font-serif-display text-4xl text-white">
+                {authMode === 'signup' ? 'Join ScribeSync' : 'Welcome Back'}
+              </h2>
+              <div className="inline-flex rounded-full border border-white/10 bg-[#030303] p-1">
+                <button
+                  type="button"
+                  onClick={() => setAuthMode('signup')}
+                  className={`rounded-full px-4 py-1.5 text-xs font-semibold ${
+                    authMode === 'signup' ? 'bg-white text-black' : 'text-neutral-400 hover:text-white'
+                  }`}
+                >
+                  Sign Up
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAuthMode('signin')}
+                  className={`rounded-full px-4 py-1.5 text-xs font-semibold ${
+                    authMode === 'signin' ? 'bg-white text-black' : 'text-neutral-400 hover:text-white'
+                  }`}
+                >
+                  Sign In
+                </button>
+              </div>
+            </div>
             <p className="mt-2 text-sm text-neutral-400">
-              Create a role-based profile (18+) or click{' '}
+              {authMode === 'signup'
+                ? 'Create a role-based profile (18+) or click '
+                : 'Sign in with your display name or click '}
               <button
                 type="button"
                 onClick={onStartDemo}
@@ -371,56 +416,96 @@ export function LandingPage({
               </div>
 
               <div>
-                <label htmlFor="auth-name" className="block text-xs font-semibold uppercase tracking-wider text-neutral-300">
-                  Display Name
+                <label htmlFor="auth-email" className="block text-xs font-semibold uppercase tracking-wider text-neutral-300">
+                  Official Academic Email
                 </label>
                 <input
-                  id="auth-name"
-                  type="text"
+                  id="auth-email"
+                  type="email"
                   required
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder="Your name"
+                  autoComplete="email"
+                  aria-describedby="auth-email-help"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="student@university.ac.in"
+                  className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#030303] px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-500"
+                />
+                <p id="auth-email-help" className="mt-1 text-xs text-neutral-400">
+                  Only official institutional emails (.edu, .ac.in, .edu.in, .ac.uk, .ernet.in)
+                  are accepted.
+                </p>
+              </div>
+
+              <div>
+                <label htmlFor="auth-password" className="block text-xs font-semibold uppercase tracking-wider text-neutral-300">
+                  Password
+                </label>
+                <input
+                  id="auth-password"
+                  type="password"
+                  autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="8+ characters"
                   className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#030303] px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-500"
                 />
               </div>
 
-              <div>
-                <label htmlFor="auth-city" className="block text-xs font-semibold uppercase tracking-wider text-neutral-300">
-                  City
-                </label>
-                <input
-                  id="auth-city"
-                  type="text"
-                  required
-                  value={city}
-                  onChange={(e) => setCity(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#030303] px-3.5 py-2.5 text-sm text-white"
-                />
-              </div>
+              {authMode === 'signup' && (
+                <>
+                  <div>
+                    <label htmlFor="auth-name" className="block text-xs font-semibold uppercase tracking-wider text-neutral-300">
+                      Display Name
+                    </label>
+                    <input
+                      id="auth-name"
+                      type="text"
+                      required
+                      value={displayName}
+                      onChange={(e) => setDisplayName(e.target.value)}
+                      placeholder="Your name"
+                      className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#030303] px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-500"
+                    />
+                  </div>
 
-              <label className="flex items-start gap-3 text-sm text-neutral-300">
-                <input
-                  type="checkbox"
-                  checked={is18Plus}
-                  onChange={(e) => setIs18Plus(e.target.checked)}
-                  className="mt-1 h-5 w-5 shrink-0 accent-violet-500"
-                />
-                <span>I confirm that I am 18 years of age or older.</span>
-              </label>
+                  <div>
+                    <label htmlFor="auth-city" className="block text-xs font-semibold uppercase tracking-wider text-neutral-300">
+                      City
+                    </label>
+                    <input
+                      id="auth-city"
+                      type="text"
+                      required
+                      value={city}
+                      onChange={(e) => setCity(e.target.value)}
+                      className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#030303] px-3.5 py-2.5 text-sm text-white"
+                    />
+                  </div>
 
-              <label className="flex items-start gap-3 text-sm text-neutral-300">
-                <input
-                  type="checkbox"
-                  checked={consentChecked}
-                  onChange={(e) => setConsentChecked(e.target.checked)}
-                  className="mt-1 h-5 w-5 shrink-0 accent-violet-500"
-                />
-                <span>
-                  I consent to minimum data collection for scribe matching (no disability
-                  certificates).
-                </span>
-              </label>
+                  <label className="flex items-start gap-3 text-sm text-neutral-300">
+                    <input
+                      type="checkbox"
+                      checked={is18Plus}
+                      onChange={(e) => setIs18Plus(e.target.checked)}
+                      className="mt-1 h-5 w-5 shrink-0 accent-violet-500"
+                    />
+                    <span>I confirm that I am 18 years of age or older.</span>
+                  </label>
+
+                  <label className="flex items-start gap-3 text-sm text-neutral-300">
+                    <input
+                      type="checkbox"
+                      checked={consentChecked}
+                      onChange={(e) => setConsentChecked(e.target.checked)}
+                      className="mt-1 h-5 w-5 shrink-0 accent-violet-500"
+                    />
+                    <span>
+                      I consent to minimum data collection for scribe matching (no disability
+                      certificates).
+                    </span>
+                  </label>
+                </>
+              )}
 
               <button
                 type="submit"
@@ -461,6 +546,11 @@ export function LandingPage({
               <li>
                 <button type="button" onClick={onOpenImpact} className="hover:text-white">
                   Live Impact
+                </button>
+              </li>
+              <li>
+                <button type="button" onClick={onOpenRules} className="hover:text-white">
+                  Exam Rules
                 </button>
               </li>
             </ul>

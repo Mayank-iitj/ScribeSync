@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import axe from 'axe-core'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import App from '../App'
 
 async function expectNoA11yViolations(container: HTMLElement) {
@@ -14,6 +14,10 @@ async function expectNoA11yViolations(container: HTMLElement) {
 }
 
 describe('WCAG 2.2 AA automated accessibility audit (axe-core)', () => {
+  beforeEach(() => {
+    window.location.hash = ''
+  })
+
   it('has zero axe-core violations across Landing, Student, Volunteer, Coordinator, Impact, and Privacy views', async () => {
     const { container } = render(<App />)
 
@@ -36,8 +40,12 @@ describe('WCAG 2.2 AA automated accessibility audit (axe-core)', () => {
     fireEvent.click(screen.getByRole('button', { name: /^impact$/i }))
     await expectNoA11yViolations(container)
 
-    // 6. Privacy view
+    // 6. Exam Rules view
+    fireEvent.click(screen.getByRole('button', { name: /^exam rules$/i }))
+    await expectNoA11yViolations(container)
+
+    // 7. Privacy view
     fireEvent.click(screen.getByRole('button', { name: /^privacy$/i }))
     await expectNoA11yViolations(container)
-  }, 15_000)
+  }, 20_000)
 })

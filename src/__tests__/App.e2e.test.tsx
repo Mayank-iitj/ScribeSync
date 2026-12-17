@@ -1,8 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import App from '../App'
 
 describe('ScribeSync E2E flow', () => {
+  beforeEach(() => {
+    window.location.hash = ''
+  })
   it('supports demo mode, request creation with read-back, cancellation, and BackupChain promotion', () => {
     render(<App />)
 
@@ -52,5 +55,47 @@ describe('ScribeSync E2E flow', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /confirm & find scribe/i }))
     expect(screen.getByText(/calculus midterm/i)).toBeInTheDocument()
+  })
+
+  it('routes from Landing Page to Exam Rules and Volunteer Availability Editor', () => {
+    window.location.hash = ''
+    render(<App />)
+
+    // Route to Exam Rules from Landing Page
+    fireEvent.click(screen.getAllByRole('button', { name: /^rules$/i })[0])
+    expect(window.location.hash).toBe('#/rules')
+    expect(screen.getByRole('heading', { name: /exam-body scribe eligibility rules/i })).toBeInTheDocument()
+
+    // Route to Demo Volunteer and add availability slot
+    fireEvent.click(screen.getByRole('button', { name: /try the demo/i }))
+    fireEvent.click(screen.getByRole('button', { name: /^volunteer$/i }))
+    expect(window.location.hash).toBe('#/demo/volunteer')
+
+    fireEvent.change(screen.getByLabelText(/^date$/i), { target: { value: '2027-02-02' } })
+    fireEvent.click(screen.getByRole('button', { name: /add slot/i }))
+    expect(screen.getByText(/2027-02-02/i)).toBeInTheDocument()
+  })
+
+  it('enforces official academic email on sign up and allows valid .ac.in sign up', async () => {
+    render(<App />)
+
+    fireEvent.change(screen.getByLabelText(/official academic email/i), {
+      target: { value: 'student@gmail.com' },
+    })
+    fireEvent.change(screen.getByLabelText(/display name/i), {
+      target: { value: 'Asha' },
+    })
+    fireEvent.click(screen.getByLabelText(/18 years of age/i))
+    fireEvent.click(screen.getByLabelText(/minimum data collection/i))
+    fireEvent.click(screen.getByRole('button', { name: /continue to scribesync/i }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/official academic email/i)
+
+    fireEvent.change(screen.getByLabelText(/official academic email/i), {
+      target: { value: 'asha@iitb.ac.in' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /continue to scribesync/i }))
+
+    expect(await screen.findByRole('heading', { name: /new exam scribe request/i })).toBeInTheDocument()
   })
 })

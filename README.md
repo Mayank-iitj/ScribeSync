@@ -39,8 +39,17 @@ aws amplifygen3 create --name scribesync
 aws amplifygen3 deploy
 ```
 
+## Live Preview
+- **Preview URL (AWS Amplify Gen 3, `ap-southeast-2`)**: https://preview-rzrc--scribesync.amplify.app
+
 ## Tests
-- `npm test` runs unit tests for matching rules (`src/lib/__tests__/matching.test.ts`), BackupChain & simultaneous acceptance (`src/lib/__tests__/backupChain.test.ts`), cross-user RLS data isolation (`src/lib/__tests__/rlsFilter.test.ts`), and E2E flow (`src/__tests__/App.e2e.test.tsx`).
+- `npm test` runs **16 tests across 6 files**:
+  - Matching rules (`src/lib/__tests__/matching.test.ts`)
+  - BackupChain & simultaneous acceptance (`src/lib/__tests__/backupChain.test.ts`)
+  - Cross-user RLS data isolation (`src/lib/__tests__/rlsFilter.test.ts`)
+  - Amplify Gen 3 Data API & RPC adapter (`src/lib/__tests__/amplifySync.test.ts`)
+  - Full E2E user flows (`src/__tests__/App.e2e.test.tsx`)
+  - Automated WCAG 2.2 AA `axe-core` audit across all 7 views (`src/__tests__/accessibility.test.tsx` — 0 violations)
 
 ## Running Costs
 Designed to run within the **AWS Amplify Gen 3 Basic (Free) tier** (static Vite hosting + Amplify Gen 3 Auth & managed Postgres within free-tier limits). No paid AWS services are added.

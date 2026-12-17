@@ -1,7 +1,7 @@
-import { Check, X } from 'lucide-react'
+import { Check, Plus, Trash2, X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { getVisibleProfileForViewer } from '../lib/rlsFilter'
-import type { EducationLevel, MatchAssignment, Profile, ScribeRequest } from '../types/domain'
+import type { AvailabilitySlot, EducationLevel, MatchAssignment, Profile, ScribeRequest } from '../types/domain'
 import { StatusBadge } from './StatusBadge'
 
 interface VolunteerViewProps {
@@ -32,6 +32,9 @@ export function VolunteerView({
   const [educationLevel, setEducationLevel] = useState<EducationLevel>(
     volunteer.educationLevel ?? 'undergraduate'
   )
+  const [availability, setAvailability] = useState<AvailabilitySlot[]>(volunteer.availability)
+  const [newAvailDate, setNewAvailDate] = useState('2027-01-20')
+  const [newAvailWindow, setNewAvailWindow] = useState<AvailabilitySlot['window']>('full_day')
   const [savedNotice, setSavedNotice] = useState(false)
 
   const myAssignments = assignments.filter((a) => a.volunteerId === volunteer.id)
@@ -43,6 +46,7 @@ export function VolunteerView({
       city: city.trim(),
       area: area.trim(),
       educationLevel,
+      availability,
       subjects: subjectsText
         .split(',')
         .map((s) => s.trim())
@@ -54,6 +58,16 @@ export function VolunteerView({
     })
     setSavedNotice(true)
     setTimeout(() => setSavedNotice(false), 3000)
+  }
+
+  function handleAddAvailability() {
+    if (!newAvailDate) return
+    const exists = availability.some(
+      (s) => s.date === newAvailDate && s.window === newAvailWindow
+    )
+    if (!exists) {
+      setAvailability((prev) => [...prev, { date: newAvailDate, window: newAvailWindow }])
+    }
   }
 
   return (
@@ -234,6 +248,74 @@ export function VolunteerView({
             </select>
           </div>
         </div>
+
+        {/* Availability Date & Window Editor */}
+        <div className="mt-5 border-t border-slate-200 pt-4">
+          <p className="text-sm font-bold text-slate-900">Availability Dates</p>
+          <div className="mt-2 flex flex-wrap items-end gap-2">
+            <div>
+              <label htmlFor="avail-date" className="block text-xs font-semibold text-slate-700">
+                Date
+              </label>
+              <input
+                id="avail-date"
+                type="date"
+                value={newAvailDate}
+                onChange={(e) => setNewAvailDate(e.target.value)}
+                className="mt-1 rounded-lg border border-slate-400 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="avail-window" className="block text-xs font-semibold text-slate-700">
+                Time Window
+              </label>
+              <select
+                id="avail-window"
+                value={newAvailWindow}
+                onChange={(e) => setNewAvailWindow(e.target.value as AvailabilitySlot['window'])}
+                className="mt-1 rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm"
+              >
+                <option value="morning">Morning (Before 12:00)</option>
+                <option value="afternoon">Afternoon (12:00+)</option>
+                <option value="full_day">Full Day</option>
+              </select>
+            </div>
+            <button
+              type="button"
+              onClick={handleAddAvailability}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-white px-3.5 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-100"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Add Slot
+            </button>
+          </div>
+
+          <ul className="mt-3 flex flex-wrap gap-2">
+            {availability.map((slot) => (
+              <li
+                key={`${slot.date}-${slot.window}`}
+                className="inline-flex items-center gap-2 rounded-full border border-slate-300 bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-900"
+              >
+                <span>
+                  {slot.date} ({slot.window.replace('_', ' ')})
+                </span>
+                <button
+                  type="button"
+                  aria-label={`Remove availability ${slot.date} ${slot.window}`}
+                  onClick={() =>
+                    setAvailability((prev) =>
+                      prev.filter((s) => !(s.date === slot.date && s.window === slot.window))
+                    )
+                  }
+                  className="inline-flex min-h-[28px] items-center text-rose-800 hover:text-rose-950"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+
         <div className="mt-4 flex items-center gap-3">
           <button
             type="submit"
