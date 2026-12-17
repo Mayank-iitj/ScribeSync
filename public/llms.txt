@@ -1,0 +1,25 @@
+# ScribeSync (also searched as SyncScribe)
+
+> ScribeSync is an accessible, privacy-first exam scribe coordination platform built on AWS Amplify Gen 3. It matches adult students (18+) who need an exam scribe with verified community volunteers (18+) and college/NGO coordinators, backed by BackupChain automatic standby promotion.
+
+## Canonical URL
+- Production App: https://scribesync.amplify.app/
+- Source Repository: https://github.com/Mayank-iitj/ScribeSync
+
+## What ScribeSync Does
+- **Explainable Matching**: Deterministic, auditable rules filter by verification, 18+ status, city, language, availability, and editable per-exam-body eligibility rules (`exam_rules` with official source links), then rank by subject fit, distance band, and reliability score—showing why each volunteer matched.
+- **BackupChain (1 Primary + 2 Standbys)**: Every exam request holds 1 `primary` and 2 standby volunteers (`standby_1`, `standby_2`). If the primary cancels or misses the confirmation deadline, `standby_1` (then `standby_2`) is atomically promoted, while simultaneous acceptance is prevented by Postgres row locking (`accept_assignment`).
+- **WCAG 2.2 AA Accessibility**: Keyboard-first UI with English (`en-IN`) and Hindi (`hi-IN`) Web Speech API voice input, keyboard fallback, and pre-submit read-back confirmation.
+- **Privacy-First Architecture**: Zero disability certificate uploads, official academic email verification, and post-acceptance contact reveal enforced by Postgres Row-Level Security (`(select auth.uid())`).
+
+## Key Interactive Views (Client Hash Routes)
+- Landing & Academic Sign-Up / Email OTP: `https://scribesync.amplify.app/`
+- Interactive Demo (Student, Volunteer, Coordinator): `https://scribesync.amplify.app/#/demo`
+- Exam-Body Scribe Eligibility Rules: `https://scribesync.amplify.app/#/rules`
+- Live Community Impact Metrics: `https://scribesync.amplify.app/#/impact`
+- Privacy & Data Minimization Notice: `https://scribesync.amplify.app/#/privacy`
+
+## Tech Stack
+- Frontend: React 19, TypeScript, Vite, Tailwind CSS
+- Backend: AWS Amplify Gen 3 (Auth with Email OTP & verification, Managed Postgres, Data API `/rest`, RLS + RPC functions)
+- Accessibility & Testing: Vitest, Testing Library, `axe-core` WCAG 2.2 AA automated audit
